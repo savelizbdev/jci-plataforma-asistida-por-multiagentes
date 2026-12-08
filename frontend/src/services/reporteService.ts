@@ -30,8 +30,15 @@ export const reporteService = {
     },
 
     /** Reporte PDF comparativo de todos los mentores */
-    async generarReporteTodosMentores(): Promise<Blob> {
-        const response = await api.post<Blob>('/reporte/generar-todos-mentores', {}, { responseType: 'blob' });
+    async generarReporteTodosMentores(adminId?: string, idPrograma?: number | null): Promise<Blob> {
+        const payload: Record<string, any> = {};
+        if (adminId) payload.admin_id = adminId;
+        if (idPrograma !== undefined && idPrograma !== null) payload.id_programa = idPrograma;
+        const response = await api.post<Blob>(
+            '/reporte/generar-todos-mentores',
+            payload,
+            { responseType: 'blob' }
+        );
         return response.data;
     },
 };

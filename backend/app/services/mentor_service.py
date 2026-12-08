@@ -14,16 +14,17 @@ from app.models.mentor import (
     UpdateCalificacionResponse
 )
 from fastapi import HTTPException
-from typing import List
+from typing import List, Optional, Dict, Any
 
 
 class MentorService:
     def __init__(self):
         self.supabase = get_supabase_client()
 
-    async def get_dashboard_stats(self, id_mentor: str) -> MentorDashboardResponse:
+    async def get_dashboard_stats(self, id_mentor: str, id_programa: Optional[int] = None) -> MentorDashboardResponse:
         """
-        Obtiene estadísticas del dashboard para un mentor específico
+        Obtiene estadísticas del dashboard para un mentor específico,
+        opcionalmente filtrado por id_programa.
         """
         try:
             # 1. Obtener todos los emprendedores asignados al mentor
@@ -32,7 +33,33 @@ class MentorService:
                 .eq("id_mentor", id_mentor) \
                 .execute()
             
-            emprendedores_ids = [asig["id_emprendedor"] for asig in asignaciones_response.data]
+            emprendedores_ids = [asig["id_emprendedor"] for asig in (asignaciones_response.data or [])]
+
+            # Filtrar emprendedores por el programa seleccionado o por todos los programas donde el mentor está enrolado
+            if emprendedores_ids:
+                if id_programa:
+                    up_res = self.supabase.table("usuario_programa") \
+                        .select("id_usuario, id_programa") \
+                        .eq("id_programa", id_programa) \
+                        .in_("id_usuario", emprendedores_ids) \
+                        .execute()
+                    emprendedores_ids = list({u["id_usuario"] for u in (up_res.data or [])})
+                else:
+                    mentor_progs_res = self.supabase.table("usuario_programa") \
+                        .select("id_programa") \
+                        .eq("id_usuario", id_mentor) \
+                        .execute()
+                    mentor_prog_ids = [p["id_programa"] for p in (mentor_progs_res.data or [])]
+                    if not mentor_prog_ids:
+                        emprendedores_ids = []
+                    else:
+                        up_res = self.supabase.table("usuario_programa") \
+                            .select("id_usuario") \
+                            .in_("id_programa", mentor_prog_ids) \
+                            .in_("id_usuario", emprendedores_ids) \
+                            .execute()
+                        emprendedores_ids = list({u["id_usuario"] for u in (up_res.data or [])})
+
             total_emprendedores = len(emprendedores_ids)
             
             if total_emprendedores == 0:
@@ -54,7 +81,7 @@ class MentorService:
                 .execute()
             
             emprendedores_habilitados = sum(
-                1 for u in usuarios_response.data if u.get("habilitado_diag", False)
+                1 for u in (usuarios_response.data or []) if u.get("habilitado_diag", False)
             )
             
             # 3. Obtener diagnósticos de los emprendedores
@@ -64,7 +91,7 @@ class MentorService:
                 .not_.is_("resultado", "null") \
                 .execute()
             
-            diagnosticos_data = diagnosticos_response.data
+            diagnosticos_data = diagnosticos_response.data or []
             
             # Agrupar por id_usuario y mantener solo el más reciente
             ultimos_diagnosticos_map = {}
@@ -84,10 +111,10 @@ class MentorService:
             total_diagnosticos = len(diagnosticos)
             
             # 4. Calcular tasa de éxito
-            diagnosticos_valido = [d for d in diagnosticos if d.get("resultado") in ("ACEPTADO", "EXIMIDO", "RECHAZADO")]
+            diagnosticos_valido = [d for d in diagnosticos if d.get("resultado") in ("ACEPTADO", "APROBADO", "EXIMIDO", "RECHAZADO", "OBSERVADO")]
             total_validos = len(diagnosticos_valido)
             if total_validos > 0:
-                aceptados = sum(1 for d in diagnosticos_valido if d["resultado"] in ("ACEPTADO", "EXIMIDO"))
+                aceptados = sum(1 for d in diagnosticos_valido if d["resultado"] in ("ACEPTADO", "APROBADO", "EXIMIDO"))
                 tasa_exito = (aceptados / total_validos) * 100
             else:
                 tasa_exito = 0.0
@@ -140,9 +167,10 @@ class MentorService:
 
     # ==================== MÉTODOS PARA RESULTADOS DE DIAGNÓSTICO ====================
 
-    async def get_emprendedores_asignados(self, id_mentor: str) -> List[EmprendedorAsignado]:
+    async def get_emprendedores_asignados(self, id_mentor: str, id_programa: Optional[int] = None) -> List[EmprendedorAsignado]:
         """
-        Obtiene la lista de emprendedores asignados a un mentor
+        Obtiene la lista de emprendedores asignados a un mentor,
+        opcionalmente filtrada por id_programa.
         Ordenado alfabéticamente por nombre y apellido
         """
         try:
@@ -152,14 +180,39 @@ class MentorService:
                 .eq("id_mentor", id_mentor) \
                 .execute()
             
-            emprendedores_ids = [asig["id_emprendedor"] for asig in asignaciones_response.data]
+            emprendedores_ids = [asig["id_emprendedor"] for asig in (asignaciones_response.data or [])]
             
+            # Filtrar emprendedores por el programa seleccionado o por todos los programas donde el mentor está enrolado
+            if emprendedores_ids:
+                if id_programa:
+                    up_res = self.supabase.table("usuario_programa") \
+                        .select("id_usuario") \
+                        .eq("id_programa", id_programa) \
+                        .in_("id_usuario", emprendedores_ids) \
+                        .execute()
+                    emprendedores_ids = list({u["id_usuario"] for u in (up_res.data or [])})
+                else:
+                    mentor_progs_res = self.supabase.table("usuario_programa") \
+                        .select("id_programa") \
+                        .eq("id_usuario", id_mentor) \
+                        .execute()
+                    mentor_prog_ids = [p["id_programa"] for p in (mentor_progs_res.data or [])]
+                    if not mentor_prog_ids:
+                        emprendedores_ids = []
+                    else:
+                        up_res = self.supabase.table("usuario_programa") \
+                            .select("id_usuario") \
+                            .in_("id_programa", mentor_prog_ids) \
+                            .in_("id_usuario", emprendedores_ids) \
+                            .execute()
+                        emprendedores_ids = list({u["id_usuario"] for u in (up_res.data or [])})
+
             if not emprendedores_ids:
                 return []
             
             # Obtener datos de los emprendedores
             usuarios_response = self.supabase.table("usuario") \
-                .select("id_usuario, nombre, apellido, habilitado_diag, celular") \
+                .select("id_usuario, nombre, apellido, habilitado_diag, celular, nacionalidad, municipio") \
                 .in_("id_usuario", emprendedores_ids) \
                 .execute()
             
@@ -463,11 +516,11 @@ class MentorService:
             ]
             puntaje_total = round(sum(all_area_scores) / len(all_area_scores))
 
-            # 9. Determinar resultado
-            if puntaje_total < 30:
-                resultado = "RECHAZADO"
-            elif puntaje_total <= 65:
-                resultado = "ACEPTADO"
+            # 9. Determinar resultado según Rúbrica IMESUN (OIT)
+            if puntaje_total <= 20:
+                resultado = "OBSERVADO"
+            elif puntaje_total <= 80:
+                resultado = "APROBADO"
             else:
                 resultado = "EXIMIDO"
 

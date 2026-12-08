@@ -7,6 +7,12 @@ from fastapi import HTTPException, status
 from app.services.supabase_client import get_supabase_client
 from app.models.user import UserCreate, UserResponse
 
+ROLES_MAP = {
+    1: "Administrador",
+    2: "Emprendedor",
+    3: "Mentor",
+}
+
 
 class AuthService:
     """Servicio para manejar autenticación y usuarios"""
@@ -110,17 +116,13 @@ class AuthService:
         try:
             # Consulta para obtener el usuario
             response = self.supabase.table("usuario").select(
-                "id_usuario, email, nombre, apellido, id_rol, estado, habilitado_diag"
+                "id_usuario, email, nombre, apellido, id_rol, estado, habilitado_diag, celular, nacionalidad, municipio"
             ).eq("email", email).execute()
             
             if response.data and len(response.data) > 0:
                 user_data = response.data[0]
                 
-                # Obtener el nombre del rol por separado
-                rol_response = self.supabase.table("rol").select("rol").eq("id_rol", user_data["id_rol"]).execute()
-                rol_nombre = "Emprendedor"  # Default
-                if rol_response.data and len(rol_response.data) > 0:
-                    rol_nombre = rol_response.data[0]["rol"]
+                rol_nombre = ROLES_MAP.get(user_data.get("id_rol"), "Emprendedor")
                 
                 return UserResponse(
                     id_usuario=user_data["id_usuario"],
@@ -130,7 +132,10 @@ class AuthService:
                     id_rol=user_data["id_rol"],
                     rol=rol_nombre,
                     estado=user_data.get("estado", True),
-                    habilitado_diag=user_data.get("habilitado_diag", False)
+                    habilitado_diag=user_data.get("habilitado_diag", False),
+                    celular=user_data.get("celular"),
+                    nacionalidad=user_data.get("nacionalidad"),
+                    municipio=user_data.get("municipio")
                 )
             
             return None
@@ -153,17 +158,13 @@ class AuthService:
         """
         try:
             response = self.supabase.table("usuario").select(
-                "id_usuario, email, nombre, apellido, id_rol, estado, habilitado_diag"
+                "id_usuario, email, nombre, apellido, id_rol, estado, habilitado_diag, celular, nacionalidad, municipio"
             ).eq("id_usuario", user_id).execute()
             
             if response.data and len(response.data) > 0:
                 user_data = response.data[0]
                 
-                # Obtener el nombre del rol por separado
-                rol_response = self.supabase.table("rol").select("rol").eq("id_rol", user_data["id_rol"]).execute()
-                rol_nombre = "Emprendedor"  # Default
-                if rol_response.data and len(rol_response.data) > 0:
-                    rol_nombre = rol_response.data[0]["rol"]
+                rol_nombre = ROLES_MAP.get(user_data.get("id_rol"), "Emprendedor")
                 
                 return UserResponse(
                     id_usuario=user_data["id_usuario"],
@@ -173,7 +174,10 @@ class AuthService:
                     id_rol=user_data["id_rol"],
                     rol=rol_nombre,
                     estado=user_data.get("estado", True),
-                    habilitado_diag=user_data.get("habilitado_diag", False)
+                    habilitado_diag=user_data.get("habilitado_diag", False),
+                    celular=user_data.get("celular"),
+                    nacionalidad=user_data.get("nacionalidad"),
+                    municipio=user_data.get("municipio")
                 )
             
             return None
@@ -213,39 +217,47 @@ class AuthService:
                 detail=f"Error al actualizar perfil: {str(e)}"
             )
     
-    async def get_all_users(self) -> list[UserResponse]:
+    async def get_all_users(self, admin_id: Optional[str] = None) -> list[UserResponse]:
         """
-        Obtiene todos los usuarios del sistema con sus roles
-        
-        Returns:
-            list[UserResponse]: Lista de todos los usuarios
+        Obtiene todos los usuarios del sistema (o los pertenecientes a la organización del admin) con sus roles
         """
         try:
-            # Consultar todos los usuarios
-            response = self.supabase.table("usuario").select(
-                "id_usuario, email, nombre, apellido, id_rol, estado, habilitado_diag, celular"
-            ).execute()
+            from app.services.org_filter import get_admin_org_user_ids
+
+            query = self.supabase.table("usuario").select(
+                "id_usuario, email, nombre, apellido, id_rol, estado, habilitado_diag, celular, nacionalidad, municipio"
+            )
+
+            # Si se proporciona admin_id, filtrar solo los usuarios de su organización
+            if admin_id:
+                org_user_ids = get_admin_org_user_ids(admin_id, self.supabase)
+                if org_user_ids is not None:
+                    if len(org_user_ids) == 0:
+                        query = query.in_("id_usuario", ["00000000-0000-0000-0000-000000000000"])
+                    else:
+                        query = query.in_("id_usuario", org_user_ids)
+
+            response = query.execute()
             
             users = []
             
             if response.data:
                 for user_data in response.data:
-                    # Obtener el nombre del rol
-                    rol_response = self.supabase.table("rol").select("rol").eq("id_rol", user_data["id_rol"]).execute()
-                    rol_nombre = "Emprendedor"  # Default
-                    if rol_response.data and len(rol_response.data) > 0:
-                        rol_nombre = rol_response.data[0]["rol"]
+                    id_rol = user_data.get("id_rol")
+                    rol_nombre = ROLES_MAP.get(id_rol, "Emprendedor")
                     
                     users.append(UserResponse(
                         id_usuario=user_data["id_usuario"],
                         email=user_data["email"],
                         nombre=user_data.get("nombre"),
                         apellido=user_data.get("apellido"),
-                        id_rol=user_data["id_rol"],
+                        id_rol=id_rol,
                         rol=rol_nombre,
                         estado=user_data.get("estado", True),
                         habilitado_diag=user_data.get("habilitado_diag", False),
-                        celular=user_data.get("celular")
+                        celular=user_data.get("celular"),
+                        nacionalidad=user_data.get("nacionalidad"),
+                        municipio=user_data.get("municipio")
                     ))
             
             return users
@@ -319,4 +331,90 @@ class AuthService:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Error al actualizar rol, permisos y estado: {str(e)}"
+            )
+
+    async def toggle_user_status(self, user_id: str) -> Dict[str, Any]:
+        """
+        Alterna el estado (activo/inactivo) de un usuario
+        
+        Args:
+            user_id: ID del usuario
+            
+        Returns:
+            Dict con id_usuario y nuevo estado
+        """
+        try:
+            res = self.supabase.table("usuario").select("estado").eq("id_usuario", user_id).execute()
+            if not res.data or len(res.data) == 0:
+                raise HTTPException(status_code=404, detail="Usuario no encontrado")
+                
+            current_estado = res.data[0].get("estado", True)
+            new_estado = not current_estado
+            
+            update_res = self.supabase.table("usuario").update({"estado": new_estado}).eq("id_usuario", user_id).execute()
+            if not update_res.data or len(update_res.data) == 0:
+                raise HTTPException(status_code=400, detail="No se pudo actualizar el estado del usuario")
+                
+            return {
+                "id_usuario": user_id,
+                "estado": new_estado
+            }
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Error al alternar estado del usuario: {str(e)}"
+            )
+
+    async def update_user_ubicacion(self, user_id: str, nacionalidad: str, municipio: str) -> UserResponse:
+        """
+        Registra la nacionalidad y municipio del emprendedor (Spec 005)
+        - Valida que el usuario exista
+        - Valida inmutabilidad: si ya tiene nacionalidad o municipio, retorna 400
+        - Actualiza atómicamente y retorna UserResponse
+        """
+        try:
+            # 1. Obtener usuario existente
+            user = await self.get_user_by_id(user_id)
+            if user is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Usuario no encontrado"
+                )
+            
+            # 2. Inmutabilidad: si ya tenía datos registrados, rechazar
+            if user.nacionalidad or user.municipio:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="La ubicación geográfica ya fue registrada previamente y no puede ser modificada."
+                )
+            
+            # 3. Persistir en mayúsculas
+            update_data = {
+                "nacionalidad": nacionalidad.strip().upper(),
+                "municipio": municipio.strip().upper()
+            }
+            
+            response = self.supabase.table("usuario").update(update_data).eq("id_usuario", user_id).execute()
+            if not response.data or len(response.data) == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Error al persistir la ubicación geográfica en la base de datos"
+                )
+            
+            updated_user = await self.get_user_by_id(user_id)
+            if updated_user is None:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Error al recuperar el usuario actualizado"
+                )
+            
+            return updated_user
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Error al registrar ubicación geográfica: {str(e)}"
             )

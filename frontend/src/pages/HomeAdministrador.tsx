@@ -5,6 +5,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { Layout } from '../components/common/Layout';
+import { LoadingScreen } from '../components/common/LoadingScreen';
 import { adminService } from '../services/adminService';
 import type { AdminDashboardData } from '../types/admin';
 import { ADMIN_MENU_ITEMS } from '../constants/adminMenu';
@@ -30,21 +31,44 @@ ChartJS.register(
 );
 
 
+import { programaService } from '../services/programaService';
+import { CodigoProgramaModal } from '../components/programas/CodigoProgramaModal';
+
 export const HomeAdministrador = () => {
-    const { logout } = useAuth();
+    const { user, logout } = useAuth();
     const [dashboardData, setDashboardData] = useState<AdminDashboardData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [showProgramModal, setShowProgramModal] = useState(false);
+    const [organizacionNombre, setOrganizacionNombre] = useState<string | null>(null);
 
+    // Verificar si el administrador ya está vinculado a una organización
+    useEffect(() => {
+        if (!user?.id_usuario) return;
+        const checkAdminOrg = async () => {
+            try {
+                const progs = await programaService.obtenerMisProgramas(user.id_usuario);
+                if (progs.length === 0) {
+                    setShowProgramModal(true);
+                } else {
+                    setOrganizacionNombre(progs[0].nombre_organizacion);
+                }
+            } catch (err) {
+                console.error('Error al verificar organización:', err);
+            }
+        };
+        checkAdminOrg();
+    }, [user?.id_usuario]);
 
-
-    // Cargar datos del dashboard
+    // Cargar datos del dashboard filtrados por la organización del admin
     useEffect(() => {
         const fetchDashboard = async () => {
+            if (!user?.id_usuario || showProgramModal) return;
             try {
                 setLoading(true);
-                const data = await adminService.getAdminDashboard();
+                const data = await adminService.getAdminDashboard(user.id_usuario);
                 setDashboardData(data);
+                setError(null);
             } catch (err) {
                 console.error('Error al cargar dashboard del administrador:', err);
                 setError('Error al cargar los datos del dashboard');
@@ -54,7 +78,7 @@ export const HomeAdministrador = () => {
         };
 
         fetchDashboard();
-    }, []);
+    }, [user?.id_usuario, showProgramModal]);
 
     // Datos para el gráfico de barras
     const chartData = dashboardData ? {
@@ -125,12 +149,45 @@ export const HomeAdministrador = () => {
         }
     };
 
+    if (showProgramModal) {
+        return (
+            <Layout menuItems={ADMIN_MENU_ITEMS} onLogout={logout}>
+                <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-6">
+                    <div className="w-16 h-16 bg-primary-50 rounded-2xl flex items-center justify-center text-jci-blue mb-4 border border-primary-100 shadow-2xs">
+                        <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                    </div>
+                    <h2 className="text-xl font-bold text-neutral-800 mb-2">Vinculación a Organización Requerida</h2>
+                    <p className="text-sm text-neutral-500 max-w-md mb-6">
+                        Para gestionar la plataforma como Administrador, debes ingresar el código de un programa perteneciente a tu organización.
+                    </p>
+                    <button
+                        onClick={() => setShowProgramModal(true)}
+                        className="px-5 py-2.5 bg-jci-blue hover:bg-primary-600 text-white rounded-xl font-semibold shadow-sm transition-colors"
+                    >
+                        Ingresar Código de Organización
+                    </button>
+                </div>
+                {user?.id_usuario && (
+                    <CodigoProgramaModal
+                        isOpen={true}
+                        userId={user.id_usuario}
+                        isDismissable={false}
+                        onSuccess={() => {
+                            setShowProgramModal(false);
+                            window.location.reload();
+                        }}
+                    />
+                )}
+            </Layout>
+        );
+    }
+
     if (loading) {
         return (
             <Layout menuItems={ADMIN_MENU_ITEMS} onLogout={logout}>
-                <div className="flex items-center justify-center min-h-screen">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
-                </div>
+                <LoadingScreen fullScreen={false} message="Cargando panel de administración..." />
             </Layout>
         );
     }
@@ -149,13 +206,24 @@ export const HomeAdministrador = () => {
         <Layout menuItems={ADMIN_MENU_ITEMS} onLogout={logout}>
             <div className="px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
                 {/* Header */}
-                <div className="mb-4 sm:mb-6">
-                    <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-800 tracking-tight mb-1 sm:mb-2">
-                        Dashboard Administrador
-                    </h1>
-                    <p className="text-neutral-500 text-sm sm:text-base font-medium tracking-wide">
-                        Estadísticas globales del sistema
-                    </p>
+                <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <div className="flex items-center gap-3 mb-1">
+                            <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-800 tracking-tight">
+                                Dashboard Administrador
+                            </h1>
+                            {organizacionNombre && (
+                                <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 shadow-sm">
+                                    {organizacionNombre}
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-neutral-500 text-sm sm:text-base font-medium tracking-wide">
+                            {organizacionNombre
+                                ? `Estadísticas de los programas pertenecientes a ${organizacionNombre}`
+                                : 'Estadísticas globales del sistema'}
+                        </p>
+                    </div>
                 </div>
 
                 {/* KPI Cards Grid */}
@@ -289,6 +357,19 @@ export const HomeAdministrador = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Modal para ingresar código si el administrador no tiene organización vinculada */}
+            {user?.id_usuario && (
+                <CodigoProgramaModal
+                    isOpen={showProgramModal}
+                    userId={user.id_usuario}
+                    isDismissable={false}
+                    onSuccess={() => {
+                        setShowProgramModal(false);
+                        window.location.reload();
+                    }}
+                />
+            )}
         </Layout>
     );
 };

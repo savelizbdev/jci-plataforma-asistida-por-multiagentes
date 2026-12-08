@@ -2,11 +2,12 @@
 Router de Autenticación
 Endpoints para login y gestión de sesión
 """
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Query
 from pydantic import BaseModel
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from app.services.auth_service import AuthService
 from app.models.user import UserResponse
+from app.models.user_update import UbicacionGeograficaRequest
 
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
@@ -157,9 +158,9 @@ async def update_user_profile(user_id: str, profile_data: UserUpdateRequest):
 
 
 @router.get("/users", response_model=list[UserResponse])
-async def get_all_users():
+async def get_all_users(admin_id: Optional[str] = Query(None)):
     """
-    Obtiene la lista de todos los usuarios del sistema
+    Obtiene la lista de usuarios del sistema (o los de la organización del admin)
     
     Returns:
         list[UserResponse]: Lista de usuarios con sus datos y roles
@@ -167,7 +168,7 @@ async def get_all_users():
     auth_service = AuthService()
     
     try:
-        users = await auth_service.get_all_users()
+        users = await auth_service.get_all_users(admin_id=admin_id)
         return users
     
     except Exception as e:
@@ -254,3 +255,33 @@ async def update_user_role_permissions(user_id: str, update_data: UpdateRolePerm
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error al actualizar rol y permisos: {str(e)}"
         )
+
+
+@router.patch("/{user_id}/toggle-status")
+async def toggle_user_status(user_id: str):
+    """
+    Alterna el estado activo/inactivo de un usuario (para control switch en panel)
+    
+    Args:
+        user_id: ID del usuario
+        
+    Returns:
+        dict: { id_usuario, estado }
+    """
+    auth_service = AuthService()
+    return await auth_service.toggle_user_status(user_id)
+
+
+@router.put("/{user_id}/ubicacion", response_model=UserResponse)
+async def update_user_ubicacion(user_id: str, ubicacion_data: UbicacionGeograficaRequest):
+    """
+    Registra la ubicación geográfica del emprendedor (Spec 005)
+    Inmutable: si ya tiene ubicación registrada, rechaza la operación con HTTP 400.
+    """
+    auth_service = AuthService()
+    return await auth_service.update_user_ubicacion(
+        user_id=user_id,
+        nacionalidad=ubicacion_data.nacionalidad,
+        municipio=ubicacion_data.municipio
+    )
+

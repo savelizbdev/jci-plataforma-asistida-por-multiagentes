@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './hooks/useAuth';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
+import { LoadingScreen } from './components/common/LoadingScreen';
 import { Login } from './pages/Login';
 import { AccountDisabled } from './pages/AccountDisabled';
 import { HomeEmprendedor } from './pages/HomeEmprendedor';
@@ -17,21 +18,22 @@ import { HomeAdministrador } from './pages/HomeAdministrador';
 import { GestionUsuarios } from './pages/GestionUsuarios';
 import { AsignacionMentores } from './pages/AsignacionMentores';
 import { TareasEmprendedor } from './pages/TareasEmprendedor';
+import { CalificacionesEmprendedor } from './pages/CalificacionesEmprendedor';
 import { GenerarReportesAdmin } from './pages/GenerarReportesAdmin';
 import { SeguimientoTareas } from './pages/SeguimientoTareas';
+import { MisProgramas } from './pages/MisProgramas';
+import { SuperAdminHome } from './pages/SuperAdminHome';
+import { SuperAdminFilterProvider } from './context/SuperAdminFilterContext';
+import { SuperAdminUsuarios } from './pages/superadmin/SuperAdminUsuarios';
+import { SuperAdminAsignarMentores } from './pages/superadmin/SuperAdminAsignarMentores';
+import { SuperAdminReportes } from './pages/superadmin/SuperAdminReportes';
+import { SuperAdminDiagnosticos } from './pages/superadmin/SuperAdminDiagnosticos';
 
 function AppRoutes() {
     const { user, loading } = useAuth();
 
     if (loading) {
-        return (
-            <div className="min-h-screen bg-light-bg flex items-center justify-center">
-                <div className="text-center">
-                    <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-primary-500 mx-auto"></div>
-                    <p className="text-neutral-600 mt-4">Cargando...</p>
-                </div>
-            </div>
-        );
+        return <LoadingScreen message="Cargando plataforma..." />;
     }
 
     // Redirección automática según rol
@@ -40,6 +42,7 @@ function AppRoutes() {
         if (user.id_rol === 1) return '/admin/home';
         if (user.id_rol === 2) return '/emprendedor/home';
         if (user.id_rol === 3) return '/mentor/home';
+        if (user.id_rol === 4) return '/superadmin/home';
         return '/login';
     };
 
@@ -74,6 +77,22 @@ function AppRoutes() {
                     </ProtectedRoute>
                 }
             />
+            <Route
+                path="/emprendedor/calificaciones"
+                element={
+                    <ProtectedRoute allowedRoles={[2]}>
+                        <CalificacionesEmprendedor key={user?.id_usuario} />
+                    </ProtectedRoute>
+                }
+            />
+            <Route
+                path="/emprendedor/programas"
+                element={
+                    <ProtectedRoute allowedRoles={[2]}>
+                        <MisProgramas />
+                    </ProtectedRoute>
+                }
+            />
 
             {/* Rutas protegidas - Mentor */}
             <Route
@@ -97,6 +116,14 @@ function AppRoutes() {
                 element={
                     <ProtectedRoute allowedRoles={[3]}>
                         <GenerarReportes />
+                    </ProtectedRoute>
+                }
+            />
+            <Route
+                path="/mentor/programas"
+                element={
+                    <ProtectedRoute allowedRoles={[3]}>
+                        <MisProgramas />
                     </ProtectedRoute>
                 }
             />
@@ -143,6 +170,48 @@ function AppRoutes() {
                 }
             />
 
+            {/* Rutas protegidas - Super Administrador */}
+            <Route
+                path="/superadmin/home"
+                element={
+                    <ProtectedRoute allowedRoles={[4]}>
+                        <SuperAdminHome />
+                    </ProtectedRoute>
+                }
+            />
+            <Route
+                path="/superadmin/usuarios"
+                element={
+                    <ProtectedRoute allowedRoles={[4]}>
+                        <SuperAdminUsuarios />
+                    </ProtectedRoute>
+                }
+            />
+            <Route
+                path="/superadmin/asignar-mentores"
+                element={
+                    <ProtectedRoute allowedRoles={[4]}>
+                        <SuperAdminAsignarMentores />
+                    </ProtectedRoute>
+                }
+            />
+            <Route
+                path="/superadmin/reportes"
+                element={
+                    <ProtectedRoute allowedRoles={[4]}>
+                        <SuperAdminReportes />
+                    </ProtectedRoute>
+                }
+            />
+            <Route
+                path="/superadmin/diagnosticos"
+                element={
+                    <ProtectedRoute allowedRoles={[4]}>
+                        <SuperAdminDiagnosticos />
+                    </ProtectedRoute>
+                }
+            />
+
             {/* Ruta por defecto */}
             <Route path="/" element={<Navigate to={getHomeRoute()} replace />} />
             <Route path="*" element={<Navigate to={getHomeRoute()} replace />} />
@@ -154,7 +223,9 @@ function App() {
     return (
         <BrowserRouter>
             <AuthProvider>
-                <AppRoutes />
+                <SuperAdminFilterProvider>
+                    <AppRoutes />
+                </SuperAdminFilterProvider>
             </AuthProvider>
         </BrowserRouter>
     );

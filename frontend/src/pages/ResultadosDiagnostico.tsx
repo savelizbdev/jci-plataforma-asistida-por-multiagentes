@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { Layout } from '../components/common/Layout';
 import { MenuItem } from '../components/common/Sidebar';
+import { LoadingScreen } from '../components/common/LoadingScreen';
 import { mentorService } from '../services/mentorService';
 import { reporteService } from '../services/reporteService';
 import ReactMarkdown from 'react-markdown';
@@ -42,7 +43,7 @@ ChartJS.register(
 
 // Helper: color por resultado
 const getResultadoColor = (resultado: string) => {
-    if (resultado === 'ACEPTADO') return { text: 'text-activa-teal', bg: 'bg-activa-teal/10', border: 'border-activa-teal/40', badge: 'bg-activa-teal text-white' };
+    if (resultado === 'ACEPTADO' || resultado === 'APROBADO') return { text: 'text-activa-teal', bg: 'bg-activa-teal/10', border: 'border-activa-teal/40', badge: 'bg-activa-teal text-white' };
     if (resultado === 'EXIMIDO')  return { text: 'text-jci-blue',    bg: 'bg-jci-blue/10',    border: 'border-jci-blue/40',    badge: 'bg-jci-blue text-white' };
     return                               { text: 'text-red-500',      bg: 'bg-red-50',         border: 'border-red-200',       badge: 'bg-red-500 text-white' };
 };
@@ -51,6 +52,7 @@ const menuItems: MenuItem[] = [
     { label: 'Dashboard', path: '/mentor/home' },
     { label: 'Diagnósticos', path: '/mentor/diagnosticos' },
     { label: 'Generar Reportes', path: '/mentor/reportes' },
+    { label: 'Mis Programas', path: '/mentor/programas' },
 ];
 
 export const ResultadosDiagnostico = () => {
@@ -360,7 +362,7 @@ export const ResultadosDiagnostico = () => {
                 borderColor: '#3AADA8',
                 backgroundColor: 'rgba(58, 173, 168, 0.1)',
                 pointBackgroundColor: historicoDiags.map(d =>
-                    d.resultado === 'ACEPTADO' ? '#3AADA8' :
+                    (d.resultado === 'ACEPTADO' || d.resultado === 'APROBADO') ? '#3AADA8' :
                     d.resultado === 'EXIMIDO'  ? '#00AEEF' :
                     '#EF4444'
                 ),
@@ -475,9 +477,7 @@ export const ResultadosDiagnostico = () => {
     if (loading) {
         return (
             <Layout menuItems={menuItems} onLogout={logout}>
-                <div className="flex items-center justify-center min-h-screen">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
-                </div>
+                <LoadingScreen fullScreen={false} message="Cargando resultados del diagnóstico..." />
             </Layout>
         );
     }
@@ -496,7 +496,7 @@ export const ResultadosDiagnostico = () => {
                         </p>
                     </div>
                     <div className="mt-2 sm:mt-0">
-                        <img src="/logo-activa-mujer.png" alt="Activa Mujer" className="h-14 sm:h-16 w-auto object-contain" />
+                        <img src="/logo-activa-mujer.webp" alt="Activa Mujer" className="h-14 sm:h-16 w-auto object-contain" />
                     </div>
                 </div>
 
@@ -567,6 +567,24 @@ export const ResultadosDiagnostico = () => {
                                         {emp.rubro_emprendimiento}
                                     </span>
                                 )}
+                                <span className="text-neutral-400">|</span>
+                                {emp.nacionalidad && emp.municipio ? (
+                                    <>
+                                        <span className="text-xs font-semibold bg-slate-50 text-neutral-700 px-3 py-1 rounded-full border border-slate-200 flex items-center gap-1">
+                                            <span>👤</span>
+                                            <span>Emprendedor: <strong>{emp.nacionalidad}</strong></span>
+                                        </span>
+                                        <span className="text-xs font-semibold bg-teal-50 text-activa-dark-teal px-3 py-1 rounded-full border border-teal-200 flex items-center gap-1">
+                                            <span>📍</span>
+                                            <span>Emprendimiento: <strong>{emp.municipio}</strong> (La Paz)</span>
+                                        </span>
+                                    </>
+                                ) : (
+                                    <span className="text-xs font-bold bg-amber-50 text-activa-amber px-3 py-1 rounded-full border border-amber-200 flex items-center gap-1">
+                                        <span>📍</span>
+                                        <span>Ubicación Emprendimiento / Nacionalidad: PENDIENTE</span>
+                                    </span>
+                                )}
                             </div>
                         </div>
                     );
@@ -630,9 +648,9 @@ export const ResultadosDiagnostico = () => {
                                     <span className="ml-auto text-xs text-neutral-400">Hasta diagnóstico #{selectedDiag.numero}</span>
                                 </div>
                                 <div className="flex gap-3 mb-2 text-xs text-neutral-500">
-                                    <span className="flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-full bg-activa-teal"></span>Aceptado</span>
+                                    <span className="flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-full bg-activa-teal"></span>Aprobado</span>
                                     <span className="flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-full bg-jci-blue"></span>Eximido</span>
-                                    <span className="flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-full bg-red-500"></span>Rechazado</span>
+                                    <span className="flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-full bg-red-500"></span>Observado</span>
                                 </div>
                                 <div className="h-44">
                                     <Line data={historicoData} options={historicoOptions as any} />

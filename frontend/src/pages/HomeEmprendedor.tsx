@@ -6,18 +6,15 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { Layout } from '../components/common/Layout';
-import { MenuItem } from '../components/common/Sidebar';
+import { EMPRENDEDOR_MENU_ITEMS as menuItems } from '../constants/emprendedorMenu';
 import { ProfileFormModal, ProfileFormData } from '../components/auth/ProfileFormModal';
 import { authService } from '../services/authService';
 import { api } from '../services/api';
 import { obtenerMisTareas, marcarTareaCompletada, Tarea } from '../services/tareaService';
+import { programaService } from '../services/programaService';
+import { CodigoProgramaModal } from '../components/programas/CodigoProgramaModal';
+import { UbicacionGeograficaCard } from '../components/emprendedor/UbicacionGeograficaCard';
 import toast, { Toaster } from 'react-hot-toast';
-
-const menuItems: MenuItem[] = [
-    { label: 'Inicio', path: '/emprendedor/home' },
-    { label: 'Mis Tareas', path: '/emprendedor/tareas' },
-    { label: 'Diagnóstico IA', path: '/emprendedor/diagnostico-ia' },
-];
 
 export const HomeEmprendedor = () => {
     // ─── Auth (única instancia — no duplicar) ───────────────────────────────────
@@ -26,10 +23,27 @@ export const HomeEmprendedor = () => {
 
     // ─── Estado ─────────────────────────────────────────────────────────────────
     const [showProfileModal, setShowProfileModal] = useState(!user?.nombre);
+    const [showProgramModal, setShowProgramModal] = useState(false);
     const [mentorInfo, setMentorInfo] = useState<{ nombre: string; apellido: string; email: string } | null>(null);
     const [loadingMentor, setLoadingMentor] = useState(true);
     const [tareas, setTareas] = useState<Tarea[]>([]);
     const [loadingTareas, setLoadingTareas] = useState(true);
+
+    // ─── Verificar si está enrolado en al menos un programa ─────────────────────
+    useEffect(() => {
+        if (!user?.id_usuario || showProfileModal) return;
+        const checkProgramas = async () => {
+            try {
+                const progs = await programaService.obtenerMisProgramas(user.id_usuario);
+                if (progs.length === 0) {
+                    setShowProgramModal(true);
+                }
+            } catch (error) {
+                console.error('Error al verificar programas:', error);
+            }
+        };
+        checkProgramas();
+    }, [user?.id_usuario, showProfileModal]);
 
     // ─── Cargar mentor asignado ──────────────────────────────────────────────────
     useEffect(() => {
@@ -116,7 +130,7 @@ export const HomeEmprendedor = () => {
                 <div className="mb-8 sm:mb-10 flex items-center gap-4 pb-5 border-b border-slate-100">
                     {/* Logo Activa Mujer */}
                     <img
-                        src="/logo-activa-mujer.png"
+                        src="/logo-activa-mujer.webp"
                         alt="Activa Mujer"
                         className="h-14 sm:h-16 w-auto object-contain flex-shrink-0"
                     />
@@ -142,6 +156,16 @@ export const HomeEmprendedor = () => {
                         {habilitado ? 'Habilitada para diagnóstico' : 'En espera de diagnóstico'}
                     </div>
                 </div>
+
+                {/* ── Tarjeta de Ubicación Geográfica (Spec 005) ───────────────── */}
+                {user && (
+                    <div className="mb-8 sm:mb-10">
+                        <UbicacionGeograficaCard
+                            user={user}
+                            onUbicacionActualizada={(updatedUser) => setUser(updatedUser)}
+                        />
+                    </div>
+                )}
 
                 {/* ── KPI Cards ───────────────────────────────────────────────── */}
                 <div className="grid grid-cols-3 gap-4 sm:gap-6 mb-8 sm:mb-10">
@@ -260,7 +284,7 @@ export const HomeEmprendedor = () => {
                             </div>
                             {/* Logo Activa Mujer en la tarjeta IA */}
                             <img
-                                src="/logo-activa-mujer.png"
+                                src="/logo-activa-mujer.webp"
                                 alt="Activa Mujer"
                                 className={`h-7 w-auto object-contain flex-shrink-0 transition-opacity duration-300 ${habilitado ? 'opacity-80' : 'opacity-25 grayscale'}`}
                             />
@@ -365,8 +389,8 @@ export const HomeEmprendedor = () => {
                         © 2025 JCI Empresarios La Paz – Incubadora. Todos los derechos reservados.
                     </p>
                     <div className="flex items-center gap-4 opacity-60">
-                        <img src="/logo-jci.png" alt="JCI" className="h-6 w-auto object-contain" />
-                        <img src="/logo-activa-mujer.png" alt="Activa Mujer" className="h-6 w-auto object-contain" />
+                        <img src="/logo-jci.webp" alt="JCI" className="h-6 w-auto object-contain" />
+                        <img src="/logo-activa-mujer.webp" alt="Activa Mujer" className="h-6 w-auto object-contain" />
                     </div>
                 </footer>
             </div>
@@ -374,6 +398,18 @@ export const HomeEmprendedor = () => {
             {/* ── Modal de perfil (usuario nuevo) ───────────────────────────── */}
             {showProfileModal && (
                 <ProfileFormModal onSubmit={handleProfileSubmit} />
+            )}
+
+            {/* ── Modal de programa (si no tiene programa registrado) ────────── */}
+            {user?.id_usuario && (
+                <CodigoProgramaModal
+                    isOpen={showProgramModal && !showProfileModal}
+                    userId={user.id_usuario}
+                    isDismissable={false}
+                    onSuccess={() => {
+                        setShowProgramModal(false);
+                    }}
+                />
             )}
         </Layout>
     );

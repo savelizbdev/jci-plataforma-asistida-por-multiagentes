@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { Layout } from '../components/common/Layout';
 import { MenuItem } from '../components/common/Sidebar';
+import { LoadingScreen } from '../components/common/LoadingScreen';
 import { mentorService } from '../services/mentorService';
 import type { MentorDashboardStats } from '../types/mentor';
 import {
@@ -29,10 +30,16 @@ ChartJS.register(
     Legend
 );
 
+import { programaService } from '../services/programaService';
+import { ProgramaItem } from '../types/programa';
+import { ProgramaSelector } from '../components/programas/ProgramaSelector';
+import { CodigoProgramaModal } from '../components/programas/CodigoProgramaModal';
+
 const menuItems: MenuItem[] = [
     { label: 'Dashboard', path: '/mentor/home' },
     { label: 'Diagnósticos', path: '/mentor/diagnosticos' },
     { label: 'Generar Reportes', path: '/mentor/reportes' },
+    { label: 'Mis Programas', path: '/mentor/programas' },
 ];
 
 export const HomeMentor = () => {
@@ -41,24 +48,56 @@ export const HomeMentor = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        const fetchDashboardStats = async () => {
-            if (!user) return;
+    // Estados de programas
+    const [programas, setProgramas] = useState<ProgramaItem[]>([]);
+    const [selectedProgramaId, setSelectedProgramaId] = useState<number | null>(null);
+    const [loadingProgramas, setLoadingProgramas] = useState(true);
+    const [showProgramModal, setShowProgramModal] = useState(false);
 
+    // Cargar inicial: programas y estadísticas del primer programa
+    useEffect(() => {
+        if (!user?.id_usuario) return;
+
+        const cargarInicial = async () => {
+            setLoadingProgramas(true);
             try {
-                setLoading(true);
-                const data = await mentorService.getMentorDashboard(user.id_usuario);
-                setStats(data);
+                const progs = await programaService.obtenerMisProgramas(user.id_usuario);
+                setProgramas(progs);
+                if (progs.length === 0) {
+                    setShowProgramModal(true);
+                    setLoading(false);
+                } else {
+                    const progInicial = progs[0].id_programa;
+                    setSelectedProgramaId(progInicial);
+                    const data = await mentorService.getMentorDashboard(user.id_usuario, progInicial);
+                    setStats(data);
+                    setError(null);
+                }
             } catch (err) {
-                console.error('Error al cargar estadísticas:', err);
-                setError('Error al cargar las estadísticas del dashboard');
+                console.error('Error al inicializar panel de mentor:', err);
+                setError('Error al cargar datos del dashboard');
             } finally {
+                setLoadingProgramas(false);
                 setLoading(false);
             }
         };
 
-        fetchDashboardStats();
-    }, [user]);
+        cargarInicial();
+    }, [user?.id_usuario]);
+
+    // Función directa para cuando el usuario cambia el programa en el selector
+    const handleSelectPrograma = async (idPrograma: number) => {
+        if (!user?.id_usuario) return;
+        setSelectedProgramaId(idPrograma);
+        try {
+            const data = await mentorService.getMentorDashboard(user.id_usuario, idPrograma);
+            setStats(data);
+            setError(null);
+        } catch (err) {
+            console.error('Error al cambiar de programa:', err);
+            setError('Error al cargar datos del programa');
+        }
+    };
 
 
 
@@ -154,12 +193,45 @@ export const HomeMentor = () => {
         }
     };
 
-    if (loading) {
+    if (showProgramModal && programas.length === 0) {
         return (
             <Layout menuItems={menuItems} onLogout={logout}>
-                <div className="flex items-center justify-center min-h-screen">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+                <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-6">
+                    <div className="w-16 h-16 bg-primary-50 rounded-2xl flex items-center justify-center text-jci-blue mb-4 border border-primary-100 shadow-2xs">
+                        <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                    </div>
+                    <h2 className="text-xl font-bold text-neutral-800 mb-2">Ingreso a Programa Requerido</h2>
+                    <p className="text-sm text-neutral-500 max-w-md mb-6">
+                        Para visualizar las estadísticas y emprendedores de mentoría, debes ingresar el código de tu programa.
+                    </p>
+                    <button
+                        onClick={() => setShowProgramModal(true)}
+                        className="px-5 py-2.5 bg-jci-blue hover:bg-primary-600 text-white rounded-xl font-semibold shadow-sm transition-colors"
+                    >
+                        Ingresar Código de Programa
+                    </button>
                 </div>
+                {user?.id_usuario && (
+                    <CodigoProgramaModal
+                        isOpen={true}
+                        userId={user.id_usuario}
+                        isDismissable={false}
+                        onSuccess={() => {
+                            setShowProgramModal(false);
+                            window.location.reload();
+                        }}
+                    />
+                )}
+            </Layout>
+        );
+    }
+
+    if (loading && !stats) {
+        return (
+            <Layout menuItems={menuItems} onLogout={logout}>
+                <LoadingScreen fullScreen={false} message="Cargando panel de mentoría..." />
             </Layout>
         );
     }
@@ -178,17 +250,25 @@ export const HomeMentor = () => {
         <Layout menuItems={menuItems} onLogout={logout}>
             <div className="px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
                 {/* Header */}
-                <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between">
+                <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-800 tracking-tight mb-1 sm:mb-2">
-                            Dashboard de Mentor
-                        </h1>
+                        <div className="flex items-center gap-3 mb-1">
+                            <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-800 tracking-tight">
+                                Dashboard de Mentor
+                            </h1>
+                            <ProgramaSelector
+                                programas={programas}
+                                selectedProgramaId={selectedProgramaId}
+                                onSelectPrograma={handleSelectPrograma}
+                                loading={loadingProgramas}
+                            />
+                        </div>
                         <p className="text-neutral-500 text-sm sm:text-base font-medium tracking-wide">
                             Estadísticas de tus emprendedores asignados
                         </p>
                     </div>
-                    <div className="mt-2 sm:mt-0">
-                        <img src="/logo-activa-mujer.png" alt="Activa Mujer" className="h-14 sm:h-16 w-auto object-contain" />
+                    <div className="mt-2 sm:mt-0 flex items-center gap-4">
+                        <img src="/logo-activa-mujer.webp" alt="Activa Mujer" className="h-14 sm:h-16 w-auto object-contain" />
                     </div>
                 </div>
 
@@ -285,6 +365,20 @@ export const HomeMentor = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Modal para ingresar código si no tiene programas */}
+            {user?.id_usuario && (
+                <CodigoProgramaModal
+                    isOpen={showProgramModal}
+                    userId={user.id_usuario}
+                    isDismissable={programas.length > 0}
+                    onClose={() => setShowProgramModal(false)}
+                    onSuccess={() => {
+                        setShowProgramModal(false);
+                        window.location.reload();
+                    }}
+                />
+            )}
         </Layout>
     );
 };

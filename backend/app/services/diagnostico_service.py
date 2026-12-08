@@ -6,6 +6,8 @@ from typing import Optional, Dict, Any
 from fastapi import HTTPException, status
 from app.services.supabase_client import get_supabase_client
 from app.models.diagnostico import (
+    CalificacionesResponse,
+    CalificacionesHistorialItem,
     DiagnosticoResponse,
     DetalleDiagnosticoResponse,
     DiagnosticoUpdate
@@ -17,6 +19,59 @@ class DiagnosticoService:
     
     def __init__(self):
         self.supabase = get_supabase_client()
+
+    def _verificar_acceso_calificaciones(self, id_usuario: str) -> None:
+        usuario = (
+            self.supabase.table("usuario")
+            .select("id_usuario")
+            .eq("id_usuario", id_usuario)
+            .eq("id_rol", 2)
+            .eq("estado", True)
+            .limit(1)
+            .execute()
+        )
+        if not usuario.data:
+            raise HTTPException(status_code=403, detail="No tienes acceso a Calificaciones.")
+
+        matricula = (
+            self.supabase.table("usuario_programa")
+            .select("programa!inner(id_programa)")
+            .eq("id_usuario", id_usuario)
+            .eq("programa.estado", True)
+            .limit(1)
+            .execute()
+        )
+        if not matricula.data:
+            raise HTTPException(status_code=403, detail="Necesitas un programa activo para ver tus calificaciones.")
+
+    def _consulta_calificaciones(self, id_usuario: str, campos: str):
+        return (
+            self.supabase.table("diagnostico")
+            .select(campos)
+            .eq("id_usuario", id_usuario)
+            .not_.is_("resultado", "null")
+            .neq("resultado", "")
+            .order("fecha_inicio", desc=True, nullsfirst=False)
+            .order("id_diagnostico", desc=True)
+        )
+
+    def obtener_calificaciones(self, id_usuario: str) -> Optional[CalificacionesResponse]:
+        self._verificar_acceso_calificaciones(id_usuario)
+        campos = ",".join(CalificacionesResponse.model_fields)
+        diagnostico = self._consulta_calificaciones(id_usuario, campos).limit(1).execute()
+        return CalificacionesResponse(**diagnostico.data[0]) if diagnostico.data else None
+
+    def obtener_historial_calificaciones(self, id_usuario: str) -> list[CalificacionesHistorialItem]:
+        self._verificar_acceso_calificaciones(id_usuario)
+        campos = ",".join(CalificacionesHistorialItem.model_fields)
+        historial: list[CalificacionesHistorialItem] = []
+        tamano_pagina = 100
+        while True:
+            inicio = len(historial)
+            pagina = self._consulta_calificaciones(id_usuario, campos).range(inicio, inicio + tamano_pagina - 1).execute()
+            historial.extend(CalificacionesHistorialItem(**fila) for fila in pagina.data)
+            if len(pagina.data) < tamano_pagina:
+                return historial
     
     async def create_diagnostico(self, id_usuario: str) -> DiagnosticoResponse:
         """
@@ -139,6 +194,22 @@ class DiagnosticoService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Error al crear detalle de diagnóstico: {str(e)}"
             )
+
+    async def create_detalles_batch(
+        self,
+        detalles_list: list[dict]
+    ) -> list[dict]:
+        """
+        Inserta múltiples detalles de diagnóstico en una sola petición HTTP (Bulk Insert).
+        """
+        if not detalles_list:
+            return []
+        try:
+            response = self.supabase.table("detalle_diagnostico").insert(detalles_list).execute()
+            return response.data or []
+        except Exception as e:
+            print(f"[ERROR] Error al insertar detalles en lote: {e}")
+            raise
     
     async def update_diagnostico(
         self,
