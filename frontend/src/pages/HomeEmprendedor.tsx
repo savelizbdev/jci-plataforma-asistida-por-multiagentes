@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { Layout } from '../components/common/Layout';
-import { MenuItem } from '../components/common/Sidebar';
+import { EMPRENDEDOR_MENU_ITEMS as menuItems } from '../constants/emprendedorMenu';
 import { ProfileFormModal, ProfileFormData } from '../components/auth/ProfileFormModal';
 import { authService } from '../services/authService';
 import { api } from '../services/api';
@@ -15,13 +15,6 @@ import { programaService } from '../services/programaService';
 import { CodigoProgramaModal } from '../components/programas/CodigoProgramaModal';
 import { UbicacionGeograficaCard } from '../components/emprendedor/UbicacionGeograficaCard';
 import toast, { Toaster } from 'react-hot-toast';
-
-const menuItems: MenuItem[] = [
-    { label: 'Inicio', path: '/emprendedor/home' },
-    { label: 'Mis Tareas', path: '/emprendedor/tareas' },
-    { label: 'Diagnóstico IA', path: '/emprendedor/diagnostico-ia' },
-    { label: 'Mis Programas', path: '/emprendedor/programas' },
-];
 
 export const HomeEmprendedor = () => {
     // ─── Auth (única instancia — no duplicar) ───────────────────────────────────

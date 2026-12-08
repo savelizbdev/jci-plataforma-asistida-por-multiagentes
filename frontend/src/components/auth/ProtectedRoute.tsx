@@ -26,6 +26,8 @@ export const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) 
         if (user.id_rol === 1) return <Navigate to="/admin/home" replace />;
         if (user.id_rol === 2) return <Navigate to="/emprendedor/home" replace />;
         if (user.id_rol === 3) return <Navigate to="/mentor/home" replace />;
+        if (user.id_rol === 4) return <Navigate to="/superadmin/home" replace />;
+        return <Navigate to="/" replace />;
     }
 
     return <>{children}</>;

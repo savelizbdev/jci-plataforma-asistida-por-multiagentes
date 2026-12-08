@@ -5,18 +5,11 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { Layout } from '../components/common/Layout';
-import { MenuItem } from '../components/common/Sidebar';
+import { EMPRENDEDOR_MENU_ITEMS as menuItems } from '../constants/emprendedorMenu';
 import { obtenerMisTareas, marcarTareaCompletada, Tarea } from '../services/tareaService';
 import toast, { Toaster } from 'react-hot-toast';
 
 type FiltroEstado = 'Pendientes' | 'Completadas' | 'Todas';
-
-const menuItems: MenuItem[] = [
-    { label: 'Inicio', path: '/emprendedor/home' },
-    { label: 'Mis Tareas', path: '/emprendedor/tareas' },
-    { label: 'Diagnóstico IA', path: '/emprendedor/diagnostico-ia' },
-    { label: 'Mis Programas', path: '/emprendedor/programas' },
-];
 
 export const TareasEmprendedor = () => {
     // ─── Auth (única instancia — no duplicar) ───────────────────────────────────

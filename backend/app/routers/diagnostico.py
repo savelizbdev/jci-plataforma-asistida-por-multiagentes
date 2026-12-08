@@ -3,9 +3,15 @@ Router de Diagnóstico
 Endpoints para gestión de diagnósticos
 """
 import os
-from fastapi import APIRouter, HTTPException, status
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from gotrue.errors import AuthApiError, AuthError, AuthSessionMissingError
 from app.services.diagnostico_service import DiagnosticoService
+from app.services.supabase_client import get_supabase_client
 from app.models.diagnostico import (
+    CalificacionesHistorialItem,
+    CalificacionesResponse,
     DiagnosticoCreate,
     DiagnosticoResponse,
     DetalleDiagnosticoCreate,
@@ -32,6 +38,46 @@ import httpx
 
 
 router = APIRouter(prefix="/diagnostico", tags=["Diagnóstico"])
+bearer = HTTPBearer(auto_error=False)
+
+
+def identificar_usuario_calificaciones(
+    credenciales: Optional[HTTPAuthorizationCredentials] = Depends(bearer),
+) -> str:
+    error_sesion = HTTPException(
+        status_code=401,
+        detail="Inicia sesión para ver tus calificaciones.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    if not credenciales:
+        raise error_sesion
+
+    try:
+        sesion = get_supabase_client().auth.get_user(credenciales.credentials)
+    except AuthSessionMissingError as error:
+        raise error_sesion from error
+    except AuthApiError as error:
+        if error.status in (400, 401, 403, 404, 422):
+            raise error_sesion from error
+        raise HTTPException(status_code=503, detail="No se pudo verificar tu sesión.") from error
+    except (AuthError, httpx.RequestError) as error:
+        raise HTTPException(status_code=503, detail="No se pudo verificar tu sesión.") from error
+
+    if not sesion or not sesion.user:
+        raise error_sesion
+    return str(sesion.user.id)
+
+
+@router.get("/mis-calificaciones", response_model=Optional[CalificacionesResponse])
+def mis_calificaciones(response: Response, id_usuario: str = Depends(identificar_usuario_calificaciones)):
+    response.headers["Cache-Control"] = "no-store"
+    return DiagnosticoService().obtener_calificaciones(id_usuario)
+
+
+@router.get("/mis-calificaciones/historial", response_model=list[CalificacionesHistorialItem])
+def historial_calificaciones(response: Response, id_usuario: str = Depends(identificar_usuario_calificaciones)):
+    response.headers["Cache-Control"] = "no-store"
+    return DiagnosticoService().obtener_historial_calificaciones(id_usuario)
 
 
 @router.post("", response_model=DiagnosticoResponse, status_code=status.HTTP_201_CREATED)

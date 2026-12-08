@@ -18,6 +18,7 @@ import { HomeAdministrador } from './pages/HomeAdministrador';
 import { GestionUsuarios } from './pages/GestionUsuarios';
 import { AsignacionMentores } from './pages/AsignacionMentores';
 import { TareasEmprendedor } from './pages/TareasEmprendedor';
+import { CalificacionesEmprendedor } from './pages/CalificacionesEmprendedor';
 import { GenerarReportesAdmin } from './pages/GenerarReportesAdmin';
 import { SeguimientoTareas } from './pages/SeguimientoTareas';
 import { MisProgramas } from './pages/MisProgramas';
@@ -73,6 +74,14 @@ function AppRoutes() {
                 element={
                     <ProtectedRoute allowedRoles={[2]}>
                         <TareasEmprendedor />
+                    </ProtectedRoute>
+                }
+            />
+            <Route
+                path="/emprendedor/calificaciones"
+                element={
+                    <ProtectedRoute allowedRoles={[2]}>
+                        <CalificacionesEmprendedor key={user?.id_usuario} />
                     </ProtectedRoute>
                 }
             />

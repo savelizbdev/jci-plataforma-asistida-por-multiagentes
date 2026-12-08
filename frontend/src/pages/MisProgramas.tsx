@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { Layout } from '../components/common/Layout';
 import { MenuItem } from '../components/common/Sidebar';
+import { EMPRENDEDOR_MENU_ITEMS } from '../constants/emprendedorMenu';
 import { programaService } from '../services/programaService';
 import { ProgramaItem } from '../types/programa';
 import { CodigoProgramaModal } from '../components/programas/CodigoProgramaModal';
@@ -22,12 +23,7 @@ export const MisProgramas = () => {
             { label: 'Reportes', path: '/mentor/reportes' },
             { label: 'Mis Programas', path: '/mentor/programas' },
         ]
-        : [
-            { label: 'Inicio', path: '/emprendedor/home' },
-            { label: 'Mis Tareas', path: '/emprendedor/tareas' },
-            { label: 'Diagnóstico IA', path: '/emprendedor/diagnostico-ia' },
-            { label: 'Mis Programas', path: '/emprendedor/programas' },
-        ];
+        : EMPRENDEDOR_MENU_ITEMS;
 
     const fetchProgramas = async () => {
         if (!user?.id_usuario) return;

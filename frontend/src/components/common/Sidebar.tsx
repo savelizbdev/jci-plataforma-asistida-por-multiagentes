@@ -56,6 +56,7 @@ export const Sidebar = memo(({ menuItems, onLogout, isOpen, onClose }: SidebarPr
                 );
             case '/admin/reportes':
             case '/mentor/reportes':
+            case '/emprendedor/calificaciones':
             case '/superadmin/reportes':
                 return (
                     <svg className={iconClasses} fill="none" stroke="currentColor" viewBox="0 0 24 24">

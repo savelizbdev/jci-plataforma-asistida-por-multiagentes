@@ -39,6 +39,23 @@ class DiagnosticoResponse(BaseModel):
         from_attributes = True
 
 
+class CalificacionesResponse(BaseModel):
+    puntaje_total: Optional[float] = None
+    puntaje_cf: Optional[float] = None
+    puntaje_gp: Optional[float] = None
+    puntaje_m: Optional[float] = None
+    puntaje_v: Optional[float] = None
+    puntaje_tp: Optional[float] = None
+    puntaje_rh: Optional[float] = None
+    puntaje_ec: Optional[float] = None
+    recomendaciones: Optional[str] = None
+
+
+class CalificacionesHistorialItem(CalificacionesResponse):
+    id_diagnostico: int
+    fecha_inicio: Optional[datetime] = None
+
+
 class DetalleDiagnosticoCreate(BaseModel):
     """
     Modelo para crear un detalle de diagnóstico (respuesta a una pregunta)
